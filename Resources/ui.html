@@ -150,10 +150,10 @@ details p,details li{color:var(--dim);font-size:15px;max-width:80ch}
     </div>
     <div class="plate" id="plate" aria-label="Strum plate: drag across to strum the current chord"><em id="plateLbl">Strum plate · drag across</em></div>
     <div class="kbdbar">
-      <button class="btn alt" id="kOctDn" aria-label="Keyboard octave down">Oct −</button>
+      <button class="btn alt" id="kOctDn" aria-label="Octave down, all inputs">Oct −</button>
       <span id="kOctLbl">C3–B5</span>
-      <button class="btn alt" id="kOctUp" aria-label="Keyboard octave up">Oct +</button>
-      <span class="sp">Computer keys: A W S E D F T G Y H U J K · Z/X octave · 1–7 chord pads · Space play</span>
+      <button class="btn alt" id="kOctUp" aria-label="Octave up, all inputs">Oct +</button>
+      <span class="sp">Computer keys: A W S E D F T G Y H U J K · Z/X octave (all inputs) · 1–7 chord pads · Space play</span>
     </div>
     <div class="kbdscroll"><div class="kbd" id="kbd"></div></div>
   </div>
@@ -203,7 +203,7 @@ details p,details li{color:var(--dim);font-size:15px;max-width:80ch}
           <option value="bassonly">Bass note only</option>
           <option value="split">Split: single notes below C4, chords above</option>
         </select></label>
-        <label class="f">Transpose input<select data-k="oct" data-num><option value="-2">−2 oct</option><option value="-1">−1 oct</option><option value="0" selected>0</option><option value="1">+1 oct</option><option value="2">+2 oct</option></select></label>
+        <label class="f">Octave (all inputs)<select id="octSel" data-k="oct" data-num><option value="-3">−3</option><option value="-2">−2</option><option value="-1">−1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option><option value="3">+3</option></select></label>
       </div>
       <p class="note">Diatonic builds chords from the selected scale, so every key you press gives a chord that fits. Size and inversion are defaults; the Chord map can override them per degree.</p>
     </div>
@@ -480,7 +480,7 @@ function setPressed(id,v){const el=$(id);if(el.getAttribute('aria-pressed')!==St
 function onEngine(m){
   if(!m||!m.t)return;
   if(m.t==='init'){
-    normS(m.S);syncControls();libCache=m.lib&&typeof m.lib==='object'?m.lib:{};fillLib();standalone=!!m.standalone;
+    normS(m.S);syncControls();kBase=Math.max(12,Math.min(84,48+12*(S.oct||0)));buildKbd();libCache=m.lib&&typeof m.lib==='object'?m.lib:{};fillLib();standalone=!!m.standalone;
     if(m.mute)Object.assign(mute,m.mute);
     document.querySelectorAll('[data-mute]').forEach(b=>b.setAttribute('aria-pressed',String(!mute[b.dataset.mute])));
     lastChordName=m.plate||'';
@@ -506,7 +506,7 @@ function onEngine(m){
     return;
   }
   if(m.t==='recNote'){const n=m.note;if(n&&!pat.notes.some(x=>x.p===n.p&&x.s===n.s))pat.notes.push(n);drawRoll();return}
-  if(m.t==='settings'){normS(m.S);syncControls();if(m.learned){learning=false;if(S.strumSrc)toast('Strum control set: '+srcName(S.strumSrc))}strumSrcUI();buildPads();buildMap();markKeys();return}
+  if(m.t==='settings'){normS(m.S);syncControls();kBase=Math.max(12,Math.min(84,48+12*(S.oct||0)));buildKbd();if(m.learned){learning=false;if(S.strumSrc)toast('Strum control set: '+srcName(S.strumSrc))}strumSrcUI();buildPads();buildMap();markKeys();return}
   if(m.t==='lib'){libCache=m.lib||{};fillLib($('lib').value);return}
   if(m.t==='toast'){toast(m.msg);return}
 }
@@ -532,6 +532,7 @@ function syncControls(){
 }
 syncControls();
 function changed(k){
+  if(k==='oct'){setOct(S.oct,true);return}
   if(k==='bpm'){S.bpm=Math.min(240,Math.max(40,S.bpm||100))}
   if(['key','scale','mode','ext','voicing','inv','trig','showOut'].includes(k)){buildPads();buildMap();markKeys();drawRoll()}
   if(k==='key'&&!lastChordName)updatePlate();
@@ -547,6 +548,15 @@ function buildPads(){
   let h='';
   for(let i=0;i<L;i++){const root=degNote(i,o,0),tri=rawChord(root,'Diatonic',3);h+=`<button class="pad" data-i="${i}"><b>${S.scale==='Chromatic'?i+1:roman(i,tri)}</b><span>${esc(nameOf(root,'Diatonic',S.ext))}</span><small>key ${i+1}</small></button>`}
   $('pads').innerHTML=h;
+}
+/* one octave setting moves every input: MIDI, computer keys, pads, on-screen piano, strum plate */
+const padOct=()=>S.oct||0;
+function setOct(v,quiet){
+  S.oct=Math.max(-3,Math.min(3,v|0));const sel=$('octSel');if(sel)sel.value=S.oct;
+  kBase=Math.max(12,Math.min(84,48+12*S.oct));
+  [...held].forEach(inputOff);
+  buildKbd();buildMap();updatePlate();saveSettings();
+  if(!quiet)toast('Octave '+(S.oct>0?'+':'')+S.oct+' (all inputs)');
 }
 /* chord map UI */
 const INV_OPTS=[['g','Default'],['0','Root'],['1','1st inv'],['2','2nd inv'],['3','3rd inv'],['auto','Auto voice-lead']];
@@ -570,7 +580,7 @@ $('map').addEventListener('change',e=>{const s=e.target.closest('[data-mi]');if(
 $('map').addEventListener('click',e=>{const b=e.target.closest('[data-aud]');if(b)audition(+b.dataset.aud)});
 const audT={};function audition(i){clearTimeout(audT[i]);padDown(i);audT[i]=setTimeout(()=>padUp(i),700)}
 $('mapReset').onclick=()=>{for(let i=0;i<12;i++)S.map[i]={v:'def',inv:'g'};saveSettings();buildPads();buildMap();toast('Chord map reset')};
-function padChord(i,pv){const base=48+S.key>=55?36+S.key:48+S.key,o=Math.round((base-S.key)/12),root=degNote(i,o,0);const notes=buildChord(root,{mode:'Diatonic',preview:pv});return {root,notes,name:nameOf(root,'Diatonic',S.ext)}}
+function padChord(i,pv){const base=48+S.key>=55?36+S.key:48+S.key,o=Math.round((base-S.key)/12)+padOct(),root=degNote(i,o,0);const notes=buildChord(root,{mode:'Diatonic',preview:pv});return {root,notes,name:nameOf(root,'Diatonic',S.ext)}}
 function padDown(i){const el=$('pads').children[i];if(!el)return;el.classList.add('on');send('pad',{i,on:true})}
 function padUp(i){const el=$('pads').children[i];if(el)el.classList.remove('on');send('pad',{i,on:false})}
 $('pads').addEventListener('pointerdown',e=>{const b=e.target.closest('.pad');if(!b)return;e.preventDefault();const i=+b.dataset.i,id=e.pointerId;clearTimeout(audT[i]);padDown(i);const up=ev=>{if(ev.pointerId!==id)return;padUp(i);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up)});
@@ -598,14 +608,14 @@ plate.addEventListener('pointermove',e=>{if(plateDown)plateHit(e)});
 ['pointerup','pointercancel'].forEach(t=>plate.addEventListener(t,()=>{plateDown=false;plateZone=-1}));
 
 /* on-screen keyboard */
-let kBase=48;const kEls=new Map();
+var kBase=Math.max(12,Math.min(84,48+12*(S.oct||0)));const kEls=new Map();
 function buildKbd(){
   const k=$('kbd');k.innerHTML='';kEls.clear();
   const whites=[];for(let p=kBase;p<kBase+36;p++)if(![1,3,6,8,10].includes(p%12))whites.push(p);
   const w=100/whites.length;
   whites.forEach(p=>{const d=document.createElement('div');d.className='kw';d.dataset.p=p;if(p%12===0)d.innerHTML=`<span class="lbl">C${p/12-1}</span>`;k.appendChild(d);kEls.set(p,d)});
   for(let p=kBase;p<kBase+36;p++)if([1,3,6,8,10].includes(p%12)){const idx=whites.indexOf(p-1);const d=document.createElement('div');d.className='kb';d.dataset.p=p;d.style.left=`calc(${(idx+1)*w}% - ${w*0.3}%)`;d.style.width=w*0.6+'%';k.appendChild(d);kEls.set(p,d)}
-  $('kOctLbl').textContent=`${nn(kBase)}–${nn(kBase+35)}`;markKeys();lit.forEach(p=>keyLight(p,true));
+  $('kOctLbl').textContent=`Octave ${S.oct>0?'+':''}${S.oct||0} · ${nn(kBase)}–${nn(kBase+35)}`;markKeys();lit.forEach(p=>keyLight(p,true));
 }
 function markKeys(){kEls.forEach((el,p)=>{el.querySelector('.dot')?.remove();const ok=inScale(p);el.classList.toggle('off',S.snap&&!ok);if(ok){const d=document.createElement('span');d.className='dot'+((((p-S.key)%12)+12)%12===0?' t':'');el.appendChild(d)}})}
 function keyLight(p,on){const el=kEls.get(p);if(el)el.classList.toggle('on',on)}
@@ -615,11 +625,11 @@ const kid=pid=>1000+(((pid%900)+900)%900);
 kbd.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-p]');if(!el)return;e.preventDefault();kbd.setPointerCapture(e.pointerId);const p=+el.dataset.p;ptrKey.set(e.pointerId,p);inputOn(kid(e.pointerId),p-12*S.oct,100)});
 kbd.addEventListener('pointermove',e=>{if(!ptrKey.has(e.pointerId))return;const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('#kbd [data-p]');if(!el)return;const p=+el.dataset.p;if(p!==ptrKey.get(e.pointerId)){ptrKey.set(e.pointerId,p);inputOn(kid(e.pointerId),p-12*S.oct,100)}});
 ['pointerup','pointercancel'].forEach(t=>kbd.addEventListener(t,e=>{if(ptrKey.has(e.pointerId)){ptrKey.delete(e.pointerId);inputOff(kid(e.pointerId))}}));
-$('kOctDn').onclick=()=>{kBase=Math.max(24,kBase-12);buildKbd()};
-$('kOctUp').onclick=()=>{kBase=Math.min(84,kBase+12);buildKbd()};
+$('kOctDn').onclick=()=>setOct((S.oct||0)-1);
+$('kOctUp').onclick=()=>setOct((S.oct||0)+1);
 
 /* computer keyboard */
-const KMAP={KeyA:0,KeyW:1,KeyS:2,KeyE:3,KeyD:4,KeyF:5,KeyT:6,KeyG:7,KeyY:8,KeyH:9,KeyU:10,KeyJ:11,KeyK:12,KeyO:13,KeyL:14,KeyP:15,Semicolon:16};let cOct=0;
+const KMAP={KeyA:0,KeyW:1,KeyS:2,KeyE:3,KeyD:4,KeyF:5,KeyT:6,KeyG:7,KeyY:8,KeyH:9,KeyU:10,KeyJ:11,KeyK:12,KeyO:13,KeyL:14,KeyP:15,Semicolon:16};
 const cid=c=>2000+Object.keys(KMAP).indexOf(c);
 const padKey=c=>{const m=/^(?:Digit|Numpad)([1-7])$/.exec(c);return m?+m[1]-1:-1};
 const typing=el=>el.closest&&(el.closest('textarea')||(el.closest('input')&&/^(text|number|search|email)$/.test(el.type)));
@@ -630,10 +640,10 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();
   if(c==='Space'){if(!e.repeat)playing?stop():play();return}
   if(e.repeat)return;
-  if(c==='KeyZ'){cOct=Math.max(-3,cOct-1);toast('Computer keys octave '+(cOct>=0?'+':'')+cOct);return}
-  if(c==='KeyX'){cOct=Math.min(3,cOct+1);toast('Computer keys octave '+(cOct>=0?'+':'')+cOct);return}
+  if(c==='KeyZ'){setOct((S.oct||0)-1);return}
+  if(c==='KeyX'){setOct((S.oct||0)+1);return}
   const pk=padKey(c);if(pk>=0){padDown(pk);return}
-  inputOn(cid(c),60+KMAP[c]+12*cOct,100);
+  inputOn(cid(c),60+KMAP[c],100);
 });
 window.addEventListener('keyup',e=>{const c=e.code;const pk=padKey(c);if(pk>=0)padUp(pk);else if(c in KMAP)inputOff(cid(c))});
 window.addEventListener('blur',()=>{

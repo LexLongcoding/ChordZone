@@ -107,7 +107,7 @@ Settings Settings::fromVar (const juce::var& v)
     S.voicing = (Voicing) pick (v, "voicing", { "close", "open", "spread" }, 0);
     S.inv = parseInv (v.getProperty ("inv", "0"), 0);
     if (S.inv == invGlobal) S.inv = 0;
-    S.oct = juce::jlimit (-2, 2, (int) num (v, "oct", 0));
+    S.oct = juce::jlimit (-3, 3, (int) num (v, "oct", 0));
     S.strum = (StrumDir) pick (v, "strum", { "down", "up", "alt", "random" }, 0);
     S.strumMs = juce::jlimit (1, 500, (int) num (v, "strumMs", 35));
     S.keyStrum = flag (v, "keyStrum", false);

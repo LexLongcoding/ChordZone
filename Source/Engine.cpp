@@ -127,7 +127,7 @@ void Engine::inputOn (int id, int n, int v, const int* padIndex)
     if (padIndex)
     {
         const int base = 48 + S.key >= 55 ? 36 + S.key : 48 + S.key;
-        const int o = (int) std::round ((base - S.key) / 12.0);
+        const int o = (int) std::round ((base - S.key) / 12.0) + S.oct;   // pads follow the global octave
         root = degNote (S, *padIndex, o, 0);
         BuildOpts bo; bo.mode = -1;
         notes = buildChord (S, root, bo, lastVoiced);
@@ -245,7 +245,7 @@ void Engine::updatePlate()
     if (haveLastChord) { for (int n : lastNotes) if (! pcs.contains (n % 12)) pcs.push (n % 12); }
     else for (int x : { 0, 4, 7 }) pcs.push ((x + S.key) % 12);
     plateCount = 0;
-    for (int p = 48; plateCount < 16 && p < 110; ++p) if (pcs.contains (p % 12)) plateNotes[(size_t) plateCount++] = p;
+    for (int p = 48 + 12 * S.oct; plateCount < 16 && p < 122; ++p) if (pcs.contains (p % 12)) plateNotes[(size_t) plateCount++] = p;
 }
 
 void Engine::zoneOn (int z, int vel)
@@ -403,6 +403,10 @@ void Engine::process (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi, c
     const int N = audio.getNumSamples();
     audio.clear();
     synth.ensure (N);
+    blockStart = now = renderedTo = clock;
+    audioOut = &audio;
+    juce::MidiBuffer outBuf;
+    out = &outBuf;
     {
         const juce::SpinLock::ScopedTryLockType tl (lock);
         if (tl.isLocked())
@@ -411,13 +415,15 @@ void Engine::process (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi, c
             {
                 const int st = S.strumSrcType, cc = S.strumSrcCC;
                 const bool latchWas = S.latch, arpWas = S.arp; const ArpPat patWas = S.arpPat; const int octWas = S.arpOct;
+                const bool octChanged = pendingS.oct != S.oct;
                 S = pendingS; hasPendingS = false;
+                if (octChanged) for (auto& h : held) if (h.id >= 0) inputOff (h.id);   // octave shift releases every held input
                 if (learning) { S.strumSrcType = st; S.strumSrcCC = cc; }
                 if (arpWas && ! S.arp) { arpHeld.clear(); latchMap.clear(); rebuildPool(); }
                 if (latchWas && ! S.latch) { latchMap.clear(); for (int k = 0; k < arpHeld.n; ++k) latchMap.set (arpHeld.e[(size_t) k].id, arpHeld.e[(size_t) k].notes); rebuildPool(); }
                 if (patWas != S.arpPat || octWas != S.arpOct || latchWas != S.latch) rebuildPool();
                 if (! S.synth) synth.allOff();
-                if (! haveLastChord) updatePlate();
+                updatePlate();
             }
             if (hasPendingPat)
             {
@@ -433,10 +439,6 @@ void Engine::process (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi, c
     bpm = host.bpm > 0 ? host.bpm : S.bpm;
     uiBpm = bpm; uiHostTempo = host.bpm > 0;
 
-    blockStart = now = renderedTo = clock;
-    audioOut = &audio;
-    juce::MidiBuffer outBuf;
-    out = &outBuf;
 
     // host transport: the pattern roll follows the DAW while it plays
     const bool hostPlay = host.playing && host.hasPpq;

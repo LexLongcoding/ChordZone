@@ -118,6 +118,20 @@ int main()
         CHECK (r.ons().size() > before + 3, "moving the wheel strums the plate");
     }
 
+    std::cout << "Global octave\n";
+    {
+        Settings S; S.oct = 1; Run r (S);
+        r.block (note (true, 60)); r.blocks (2);
+        auto o = r.ons();
+        CHECK (o.size() == 3 && o[0] == 72, "MIDI C4 at octave +1 plays C5 chord");
+        r.e.pushCommand ({ UiCmd::PadOn, 3000, 0 }); r.blocks (2);
+        o = r.ons(); CHECK (o.size() == 6 && o[3] == 60, "pad I moves up an octave (C4 instead of C3)");
+        Settings S2 = S; S2.oct = -1; r.e.setSettings (S2); r.blocks (2);
+        CHECK (r.offs() == 6, "changing octave releases held notes");
+        r.e.pushCommand ({ UiCmd::Plate, 0, -1, 0 }); r.blocks (2);
+        o = r.ons(); CHECK (o.back() == 36, "strum plate starts at C2 at octave -1");
+    }
+
     std::cout << (fails ? "\nFAILED: " : "\nALL PASSED") << (fails ? std::to_string (fails) : "") << "\n";
     return fails ? 1 : 0;
 }
