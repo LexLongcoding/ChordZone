@@ -33,3 +33,9 @@ Engine tests: `cmake --build build --config Release --target ChordZoneTest`, the
 - **Export .mid** and **Backup .json** open a native save dialog. **Drag MIDI** starts a native file drag: press on the chip and drag it into the DAW.
 
 Fonts: Press Start 2P and Chakra Petch, under the SIL Open Font License (see `Resources/fonts/OFL-*.txt`).
+
+## License
+
+Chord Zone is free software under the **GNU Affero General Public License v3.0 or later** (see [`LICENSE`](LICENSE)).
+It is built with [JUCE](https://juce.com), used under the AGPLv3. See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
+for JUCE and the other components it uses.
